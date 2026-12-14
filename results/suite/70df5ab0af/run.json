@@ -1,0 +1,28 @@
+{
+  "input_hashes": {
+    "synthetic": "b8f926f397de911c01e19bf64198eaedfdf366b4eb992db2c3d3e39540f45811",
+    "arkit": "1603be40950d1df12b3439544e6ac910e9378f65088c3f72a1df9b46fd14f9b5"
+  },
+  "prior": "results/arkit/240141536813641-96f979",
+  "finish_fast": true,
+  "deadlines": {
+    "synthetic": {
+      "low": 120,
+      "medium": 150,
+      "high": 180,
+      "xhigh": 240,
+      "max": 300,
+      "ultra": 360,
+      "persistent": 480
+    },
+    "arkit": {
+      "low": 240,
+      "medium": 300,
+      "high": 360,
+      "xhigh": 480,
+      "max": 600,
+      "ultra": 720,
+      "persistent": 960
+    }
+  }
+}

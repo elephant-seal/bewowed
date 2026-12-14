@@ -1,0 +1,1 @@
+{"v":1,"id":"8e9ecf3bb284b2fe268b5021","objects":[{"label":"chair","center":[0,0,0.45],"size":[0.52,0.5,0.9],"confidence":0.98},{"label":"table","center":[1,1,0.4],"size":[1.2,0.8,0.8],"confidence":0.98},{"label":"chair","center":[2,0,0.45],"size":[0.52,0.5,0.9],"confidence":0.98}]}

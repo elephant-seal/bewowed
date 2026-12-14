@@ -22,3 +22,14 @@ one-metre spacing. World +Z points up. Reshape camera_to_world into four rows
 of four numbers. Its columns give right, down, forward and camera position.
 Subtract the position from a world point, take dot products with right and
 down, multiply by pixels_per_metre, then add (cx, cy) to get pixel coordinates.
+
+## ARKitScenes cameras
+
+Each view contains an RGB PNG and camera metadata with a timestamp in seconds,
+intrinsics [width, height, fx, fy, cx, cy] in pixels and world_to_camera
+[rx, ry, rz, tx, ty, tz]. The first three values are an axis-angle vector
+in radians. Apply its Rodrigues rotation to a world point and then add the
+translation in metres. The camera axes point right, down and forward.
+For positive camera Z, pixels are (fx X/Z + cx, fy Y/Z + cy).
+Responses use world coordinates with +Z up. Gold sizes are the full extents
+of the enclosing world-axis-aligned boxes.

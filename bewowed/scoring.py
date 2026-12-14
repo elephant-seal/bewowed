@@ -155,11 +155,13 @@ def _evaluate(gold, answers, threshold, class_aware=True):
         "mean_iou": _mean(overlaps),
         "mean_center_error_m": _mean(distances),
     }
+    if class_aware:
+        report["rooms"] = rooms
     if not class_aware or threshold != 0.5:
         return report
 
     report.update(
-        rooms=rooms, valid=valid, missing=len(rooms) - valid,
+        valid=valid, missing=len(rooms) - valid,
         completion_rate=valid / len(rooms),
         empty={"valid": len(empty), "mean_f1": _mean(empty)},
         counts=_counts(errors),
@@ -195,5 +197,6 @@ def score(gold, predictions):
         raise ValueError("duplicate or unknown prediction ID")
     report = _evaluate(gold, answers, 0.5)
     report["iou_25"] = _evaluate(gold, answers, 0.25)
+    report["iou_75"] = _evaluate(gold, answers, 0.75)
     report["class_agnostic"] = _evaluate(gold, answers, 0.5, class_aware=False)
     return report
