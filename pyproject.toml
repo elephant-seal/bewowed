@@ -8,6 +8,9 @@ version = "0.1.0"
 requires-python = ">=3.9"
 description = "Bench for World and Object Work - Easy to Difficult"
 
+[project.optional-dependencies]
+keychain = ["keyring>=25"]
+
 [project.scripts]
 bewowed = "bewowed.__main__:main"
 

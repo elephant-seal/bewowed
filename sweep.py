@@ -1,6 +1,7 @@
 import argparse
+import os
 import secrets
-from bewowed import arkit
+from bewowed import arkit, providers
 import json, base64, tempfile, subprocess, sys, concurrent.futures
 from pathlib import Path
 from bewowed.__main__ import validate, evaluate
@@ -34,7 +35,7 @@ def deadline(tier, effort):
     return seconds * {"synthetic": 1, "arkit": 2}[tier]
 
 
-def run(job, directory=None, instruction=None, tier=None):
+def run(job, directory=None, instruction=None, tier=None, client=None):
     (m, e), i, line = job
     d = (directory or root) / (m + "-" + e)
     d.mkdir(exist_ok=True)
@@ -42,6 +43,37 @@ def run(job, directory=None, instruction=None, tier=None):
     if out.exists():
         return
     req = json.loads(line)
+    timeout = deadline(tier or ("arkit" if prompt.startswith(arkit.PROMPT) else "synthetic"), e)
+    try:
+        if client:
+            images = [v.pop("png") for v in req["views"]]
+            raw = client.predict(m, e, (instruction or prompt) + json.dumps(req), images,
+                                 timeout, out.with_suffix(".usage.json"))
+        else:
+            raw = codex_predict(m, e, req, instruction, timeout)
+    except (TimeoutError, subprocess.TimeoutExpired):
+        out.write_text("timeout")
+        print(m, e, i, "timeout", flush=True)
+        return
+    try:
+        if len(raw) > 65536:
+            raise ValueError()
+        validate(json.loads(raw), req["id"])
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        out.write_text("invalid")
+        out.with_suffix(".raw").write_bytes(raw)
+        print(m, e, i, "invalid", flush=True)
+        return
+    out.write_bytes(raw)
+    print(m, e, i, "ok", flush=True)
+
+
+def child_environment():
+    private = {name for name, _ in providers.DEFAULTS.values()} | {"GOOGLE_API_KEY"}
+    return {k: v for k, v in os.environ.items() if k not in private}
+
+
+def codex_predict(m, e, req, instruction, timeout):
     with tempfile.TemporaryDirectory() as tmp:
         args = [
             "codex",
@@ -62,29 +94,17 @@ def run(job, directory=None, instruction=None, tier=None):
             p = Path(tmp) / f"{j}.png"
             p.write_bytes(base64.b64decode(v.pop("png")))
             args += ["-i", str(p)]
-        try:
-            r = subprocess.run(
-                args + ["-"],
-                input=((instruction or prompt) + json.dumps(req)).encode(),
-                cwd=tmp,
-                capture_output=True,
-                timeout=deadline(tier or ("arkit" if prompt.startswith(arkit.PROMPT) else "synthetic"), e),
-            )
-            if r.returncode:
-                raise RuntimeError(r.stderr.decode()[-600:])
-            raw = (Path(tmp) / "answer").read_bytes()
-            if len(raw) > 65536:
-                raise ValueError()
-            validate(json.loads(raw), req["id"])
-            out.write_bytes(raw)
-            print(m, e, i, "ok", flush=True)
-        except subprocess.TimeoutExpired:
-            out.write_text("timeout")
-            print(m, e, i, "timeout", flush=True)
-        except (ValueError, TypeError) as err:
-            out.write_text("invalid")
-            out.with_suffix(".raw").write_bytes(raw)
-            print(m, e, i, err, flush=True)
+        r = subprocess.run(
+            args + ["-"],
+            input=((instruction or prompt) + json.dumps(req)).encode(),
+            cwd=tmp,
+            env=child_environment(),
+            capture_output=True,
+            timeout=timeout,
+        )
+        if r.returncode:
+            raise RuntimeError(r.stderr.decode()[-600:])
+        return (Path(tmp) / "answer").read_bytes()
 
 
 def summarize(m, e, count, directory=None):
@@ -114,9 +134,9 @@ def summarize(m, e, count, directory=None):
     ]
 
 
-def schedule(measure, finish_fast=True):
+def schedule(measure, finish_fast=True, settings=None):
     solved = set()
-    for model, effort in configs:
+    for model, effort in settings or configs:
         if finish_fast and (
             model in solved or levels.index(effort) > levels.index("max")
         ):
@@ -144,12 +164,21 @@ def main():
     )
     parser.add_argument("--scenes", type=int, choices=range(1, 11), default=3)
     parser.add_argument("--seed", type=int)
+    providers.options(parser)
     args = parser.parse_args()
-    if args.arkit:
-        seed = args.seed if args.seed is not None else secrets.randbits(48)
-        root = root / "arkit" / f"{seed}-{secrets.token_hex(3)}"
+    settings, client = providers.select(args, configs)
+    if client:
+        root = root / "api" / client.provider / secrets.token_hex(5)
         root.mkdir(parents=True)
         print(root, flush=True)
+        (root / "run.json").write_text(json.dumps(dict(provider=client.provider,
+            configs=settings, tier="arkit" if args.arkit else "synthetic"), indent=2))
+    if args.arkit:
+        seed = args.seed if args.seed is not None else secrets.randbits(48)
+        if not client:
+            root = root / "arkit" / f"{seed}-{secrets.token_hex(3)}"
+            root.mkdir(parents=True)
+            print(root, flush=True)
         prompt = arkit.PROMPT + response_format
         try:
             cases = arkit.sample(root, seed, args.scenes)
@@ -157,21 +186,24 @@ def main():
             if not any(root.iterdir()):
                 root.rmdir()
     else:
+        if client:
+            from bewowed.__main__ import prepare
+            prepare(root / "cases")
         cases = inputs()
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
 
         def measure(model, effort):
             jobs = [((model, effort), i, line) for i, line in enumerate(cases)]
-            list(pool.map(run, jobs))
+            list(pool.map(lambda job: run(job, client=client), jobs))
             row = summarize(model, effort, len(cases))
             if row[4] == len(cases):
                 raise SystemExit("All cases timed out. Stopping to conserve usage.")
             print(model, effort, f"mean F1 {row[2]:.1%}", flush=True)
             return row[2]
 
-        schedule(measure, args.finish_fast)
-    if args.arkit:
-        subprocess.run([sys.executable, "curves.py", str(root)], check=True)
+        schedule(measure, args.finish_fast, settings)
+    if args.arkit or client:
+        subprocess.run([sys.executable, "curves.py", str(root)], check=True, env=child_environment())
 
 
 if __name__ == "__main__":

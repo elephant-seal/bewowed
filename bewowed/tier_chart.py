@@ -9,8 +9,12 @@ def draw(base, models, levels, weighted=False):
     if not data:
         return
     levels = [e for e in levels if any((m, e) in data for m in models)]
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680">',
-           '<rect width="1200" height="680" fill="#f7f8fa"/>',
+    rows = (len(models) + 2) // 3
+    offset = (rows - 1) * 28
+    extra = max(0, len(models) - 3) * 35
+    height = 680 + offset + extra
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 {height}" width="1200" height="{height}">',
+           '<rect width="1200" height="100%" fill="#f7f8fa"/>',
            '<g font-family="Helvetica,Arial,sans-serif" fill="#15293f">']
 
     def text(x, y, value, size=15, anchor="start", weight=400, color="#15293f"):
@@ -20,9 +24,10 @@ def draw(base, models, levels, weighted=False):
     text(38, 51, "BeWOWed   /   Reasoning effort by tier", 31, weight=700)
     subtitle = "Weighted F1 (%)   ·   Synthetic / ARKitScenes  1:2   ·   IoU 25/50/75  1:2:3   ·   Raw pass and fail use IoU 50" if weighted else "Mean room F1 (%) at 0.50 IoU   ·   Each tier contributes 50%   ·   Missing answers score zero"
     text(38, 83, subtitle, 17)
-    colors = ["#007864", "#c14a0e", "#6045b2"]
+    colors = [f"hsl({i*137 % 360},75%,32%)" for i in range(len(models))]
     for i, model in enumerate(models):
-        text(42 + 210*i, 126, model.upper(), 17, weight=700, color=colors[i])
+        text(42 + 385*(i%3), 126 + 28*(i//3), f"{i+1}. {model}", 16, weight=700, color=colors[i])
+    svg.append(f'<g transform="translate(0,{offset})">')
     counts = [len((base / tier / "cases/gold.jsonl").read_text().splitlines())
               for tier in ("synthetic", "arkit")]
     titles = ["Aggregate", f"Synthetic  ·  {counts[0]} rooms", f"ARKitScenes  ·  {counts[1]} visits"]
@@ -32,7 +37,7 @@ def draw(base, models, levels, weighted=False):
         fields = ["weighted_f1", "all_pass_pct", "all_fail_pct"]
     for panel, field in enumerate(fields):
         left = 27 + panel*390
-        svg.append(f'<rect x="{left}" y="152" width="370" height="476" rx="14" fill="white"/>')
+        svg.append(f'<rect x="{left}" y="152" width="370" height="{476+extra}" rx="14" fill="white"/>')
         text(left+20, 190, titles[panel], 21, weight=700)
         for j in range(5):
             y = 454 - j*56
@@ -44,7 +49,7 @@ def draw(base, models, levels, weighted=False):
         for k, (model,color) in enumerate(zip(models,colors)):
             points = []
             y = 528+k*35
-            text(left+15,y,model.split("-")[-1][0].upper(),14,weight=700,color=color)
+            text(left+15,y,k+1,14,weight=700,color=color)
             for x,e in zip(xs,levels):
                 row = data.get((model,e))
                 if row is None:
@@ -55,8 +60,8 @@ def draw(base, models, levels, weighted=False):
                 text(x,y,f"{100*score:.1f}",14,"middle",700,color)
             if points:
                 coords = " ".join(f"{x},{v}" for x,v in points)
-                svg.append(f'<polyline points="{coords}" fill="none" stroke="{color}" stroke-width="{6-k*2}"/>')
+                svg.append(f'<polyline points="{coords}" fill="none" stroke="{color}" stroke-width="2"/>')
                 for x,v in points:
-                    svg.append(f'<circle cx="{x}" cy="{v}" r="{7-k*2}" fill="{color}" stroke="white"/>')
-    text(38, 658, "Effort increases left to right. Dashes indicate untested settings.", 15)
-    (base / ("weighted.svg" if weighted else "curve.svg")).write_text("".join(svg) + "</g></svg>")
+                    svg.append(f'<circle cx="{x}" cy="{v}" r="4" fill="{color}" stroke="white"/>')
+    text(38, 658+extra, "Effort increases left to right. Dashes indicate untested settings.", 15)
+    (base / ("weighted.svg" if weighted else "curve.svg")).write_text("".join(svg) + "</g></g></svg>")

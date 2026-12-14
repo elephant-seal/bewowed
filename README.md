@@ -53,11 +53,82 @@ This demo tests the harness. It cannot establish real-world performance or
 independent hidden-test results. Next steps include paired photo budgets,
 spatial questions, sandboxed submissions and independently annotated scenes.
 
+## Connect providers for a run
+
+Run `python3 suite.py` in a terminal. If no selected provider has an
+environment key, the suite prompts privately. Press Enter to skip a provider.
+Entered keys last for this run only. The suite starts inference after the
+prompts. Use `--plan` to preview without prompts or inference.
+
+The suite automatically uses all selected providers with environment keys.
+Use `--provider NAME` to restrict the run. For CI, set environment variables.
+
+| Provider | Environment variable |
+|---|---|
+| openai | OPENAI_API_KEY |
+| anthropic | ANTHROPIC_API_KEY |
+| google | GEMINI_API_KEY (or GOOGLE_API_KEY) |
+
+### Optional keychain
+
+Both `suite.py` and `sweep.py` ignore saved keys unless you pass `--keychain`.
+Environment variables take precedence for each provider. To save keys once
+and reuse them across runs, install the optional keyring dependency.
+
+```sh
+uv pip install keyring
+python3 suite.py --configure
+python3 suite.py --keychain --plan
+python3 suite.py --keychain
+```
+
+Configuration saves only keys entered at the hidden prompts, then exits
+without running inference. Enter leaves a key unchanged. Saved keys persist
+across sessions in macOS Keychain, Windows Credential Manager or Linux
+Secret Service until removed. The OS may ask you to unlock the store.
+The suite uses the native backend directly and never falls back to a file.
+
+Use `python3 suite.py --configure --provider google` to update one provider.
+Use `python3 suite.py --forget --provider google` to remove one saved key or
+`python3 suite.py --forget` to remove all BeWOWed keys from the store.
+This leaves shell variables and provider-side credentials unchanged.
+
+### Preview usage
+
+```sh
+python3 suite.py --plan
+python3 suite.py --provider google --effort low --plan
+```
+
+The suite uses a [fixed model list](bewowed/models.py) taken from the
+[OpenAI](https://developers.openai.com/api/docs/models),
+[Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview)
+and [Google](https://aistudio.google.com/docs/thinking) catalogs on 2026-12-14.
+New releases only enter the suite when this list is updated.
+
+`--plan` previews configured providers offline. Without keys it shows the full
+selection. It does not verify account access. At three efforts and 15 rooms,
+allow up to 45 requests per model or 540 for all 12 models. Use `--provider`
+to restrict the suite or `--provider NAME --model ID` to run one model.
+Retries use the saved model list and provider mapping. Reports need no keys.
+
+For each room, all direct APIs receive a single user message containing
+the same tier instructions, output format, room JSON and ordered PNGs.
+No separate system message, prior chat or tools are supplied. Provider
+defaults and image processing can differ. Anthropic has a 16,384-token
+output limit in this runner. OpenAI and Google use their defaults.
+Codex adds its own harness context. Efforts
+default to low, medium and high. Equal labels may represent different compute.
+Numbered .usage.json files record timing and token counts. For one explicit
+model, `--rates INPUT OUTPUT` estimates USD costs at per-million-token prices
+before discounts. The standalone `sweep.py` runs one model by default
+(OpenAI unless selected) and writes fresh API runs under results/api.
+Use `--provider codex` for the original signed-in CLI matrix.
+
 ## Run both benchmark tiers
 
 Run `python3 suite.py` for a shared sample of three validation visits and the
-12 synthetic rooms. This uses the signed-in Codex CLI, sends images to the
-models and consumes usage. See the ARKitScenes section below for terms.
+12 synthetic rooms. This sends images to all configured providers and consumes usage. See the ARKitScenes section below for terms.
 Use `--scenes N`, `--seed N` and `--no-finish-fast` to adjust the sweep.
 
 The suite reports three complementary measures for each model and effort.
@@ -84,10 +155,10 @@ Each tier averages room F1 at 0.50 3D IoU. The aggregate averages the two
 tier scores with equal weight at the same model and effort. One real visit
 therefore contributes one sixth of the default aggregate. A timeout or
 invalid response scores zero. An untested tier has no aggregate. Each model
-stops at perfect scores on both tiers or after max by default. An entire
+stops at perfect scores on both tiers or its last scheduled effort. An entire
 tier timing out stops that model even in exhaustive mode.
 
-| Codex deadline in seconds | Low | Medium | High | XHigh | Max | Ultra | Persistent |
+| Request deadline in seconds | Low | Medium | High | XHigh | Max | Ultra | Persistent |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Synthetic | 120 | 150 | 180 | 240 | 300 | 360 | 480 |
 | ARKitScenes | 240 | 300 | 360 | 480 | 600 | 720 | 960 |
@@ -102,7 +173,7 @@ to rebuild summaries offline. Use `python3 suite.py --retry RUN` to fetch
 the same frames and rerun only failed or missing cases. Suite retries check
 the prompt and input hashes. Older ARKitScenes pilot runs have no hashes, so
 these use manifest and gold comparisons and assume unchanged image bytes
-and prompt. By default the fixed synthetic tier reuses valid numbered outputs
+and prompt. For Codex only, the fixed synthetic tier reuses valid numbered outputs
 from results when present. Cached cases have no new elapsed time. Retries
 measure recovery after failures and are not independent fresh samples.
 
@@ -115,7 +186,7 @@ with their cases, since the runner reuses numbered responses and failure markers
 ```sh
 mkdir results
 python3 -m bewowed prepare results/cases
-python3 sweep.py
+python3 sweep.py --provider codex
 python3 curves.py
 ```
 
@@ -124,7 +195,7 @@ medium, high, xhigh and max. The runner finishes all rooms at one level before
 starting the next. It stops that model at the first perfect mean F1 or after
 max. Missing answers score zero. Perfect F1 allows imperfect box overlap.
 
-Use `python3 sweep.py --no-finish-fast` to fill every supported level,
+Use `python3 sweep.py --provider codex --no-finish-fast` to fill every supported level,
 including ultra and persistent where available. Run `python3 curves.py`
 to chart all completed settings in results, including earlier cached runs.
 Skipped levels have no score.
@@ -141,7 +212,7 @@ room scans, photographs or furniture meshes are used.
 ## Real scenes from Apple ARKitScenes
 
 Run `python3 sweep.py --arkit` from the checkout with network access and
-a signed-in Codex CLI. This sends the sampled RGB frames and calibration
+credentials for the selected provider. This sends the sampled RGB frames and calibration
 to the models. Review [Apple's license](https://github.com/apple/ARKitScenes/blob/main/LICENSE)
 before use. The synthetic workflow above stays offline for fixture generation.
 

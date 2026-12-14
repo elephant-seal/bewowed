@@ -6,3 +6,6 @@ dist/
 cases/
 *.jsonl
 report.json
+.env
+.env.*
+results/api/

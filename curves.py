@@ -1,13 +1,21 @@
+import json
 import csv
 import json
 from sweep import configs, inputs, levels, root, summarize
 import sys
 from pathlib import Path
 
+provider = None
 if len(sys.argv) > 1:
     root = Path(sys.argv[1])
     cases = (root / "cases/gold.jsonl").read_text().splitlines()
     source = "ARKitScenes"
+    if (root / "run.json").exists():
+        manifest = json.loads((root / "run.json").read_text())
+        provider = manifest["provider"]
+        configs = manifest["configs"]
+        if manifest["tier"] == "synthetic":
+            source = "synthetic rooms"
 else:
     cases = inputs()
     source = "synthetic rooms"
@@ -66,7 +74,7 @@ for k, m in enumerate(models):
     c = colors[k]
     pts = []
     y = 546 + k * 49
-    label(40, y, ["Luna", "Sol", "Astra"][k], 17, color=c, bold=700)
+    label(40, y, provider or ["Luna", "Sol", "Astra"][k], 17, color=c, bold=700)
     subset = [r for r in rows if r[0] == m]
     label(
         126,
@@ -98,7 +106,7 @@ for k, m in enumerate(models):
 label(
     40,
     695,
-    "GPT-6 Luna   /   GPT-6.2 Sol   /   GPT-6.3 Astra                                      —  Skipped or unsupported",
+    models[0] if provider else "GPT-6 Luna   /   GPT-6.2 Sol   /   GPT-6.3 Astra                                      —  Skipped or unsupported",
     15,
 )
 (root / "curve.svg").write_text("".join(svg) + "</g></svg>")

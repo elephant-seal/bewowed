@@ -95,14 +95,14 @@ class ARKitTests(unittest.TestCase):
         lines = ["first", "second", "third"]
         seen = {}
 
-        def collect(job):
+        def collect(job, client=None):
             config, index, line = job
             seen.setdefault(config, {})[index] = line
 
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(sweep, "root", Path(directory)), \
                 patch.object(sweep, "prompt"), \
-                patch.object(sweep.sys, "argv", ["sweep.py", "--arkit", "--seed", "7"]), \
+                patch.object(sweep.sys, "argv", ["sweep.py", "--provider", "codex", "--arkit", "--seed", "7"]), \
                 patch.object(arkit, "sample", return_value=lines) as sample, \
                 patch.object(sweep, "run", collect), \
                 patch.object(sweep, "summarize", return_value=["", "", 0, 3, 0]), \
