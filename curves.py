@@ -1,7 +1,7 @@
 import json
 import csv
 import json
-from sweep import configs, inputs, levels, root, summarize
+from sweep import historical_configs as configs, inputs, levels, root, summarize
 import sys
 from pathlib import Path
 

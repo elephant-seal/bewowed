@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import fmean
 
 import sweep
-from bewowed import arkit, tier_chart, providers
+from bewowed import arkit, cost_chart, tier_chart, providers
 from bewowed.__main__ import prepare, validate
 
 TIER_WEIGHTS = {"synthetic": 1, "arkit": 2}
@@ -64,6 +64,9 @@ def reuse(source, destination, line):
     validate(json.loads(raw), json.loads(line)["id"])
     destination.parent.mkdir(exist_ok=True)
     destination.write_bytes(raw)
+    usage = source.with_suffix(".usage.json")
+    if usage.exists():
+        shutil.copyfile(usage, destination.with_suffix(".usage.json"))
     return True
 
 
@@ -113,12 +116,12 @@ def evaluate_suite(base, cases, prior, fast, settings=None, clients=None):
         configs=settings, providers=owners,
         provider=next(iter(unique)) if len(unique) == 1 else "multiple",
         prior=str(prior) if prior else None, finish_fast=fast,
-        deadlines={t: {e:sweep.deadline(t,e) for e in sweep.levels} for t in TIERS}), indent=2))
+        deadlines={t: {e:sweep.deadline(t,e) for e in sweep.RUN_LEVELS} for t in TIERS}), indent=2))
 
     def model_run(model):
         client = clients[model] if clients else None
         for m, effort in settings:
-            if m != model or (fast and sweep.levels.index(effort) > 4):
+            if m != model or effort not in sweep.RUN_LEVELS:
                 continue
             key = f"{m}-{effort}"
             scores = {}
@@ -129,7 +132,7 @@ def evaluate_suite(base, cases, prior, fast, settings=None, clients=None):
                 def one(pair):
                     i, line = pair
                     path = Path(key) / str(i)
-                    if old and (prior or not client) and reuse(old / path, directory / path, line):
+                    if old and prior and reuse(old / path, directory / path, line):
                         return "cached", 0
                     start = time.monotonic()
                     sweep.run(((m, effort), i, line), directory, prompts[tier], tier, client=client)
@@ -153,7 +156,7 @@ def evaluate_suite(base, cases, prior, fast, settings=None, clients=None):
 def report(base):
     path = base / "run.json"
     manifest = json.loads(path.read_text()) if path.exists() else {}
-    settings = manifest.get("configs", sweep.configs)
+    settings = manifest.get("configs", sweep.historical_configs)
     models = list(dict.fromkeys(m for m, _ in settings))
     details = []
     with (base / "scores.csv").open("w", newline="") as file:
@@ -163,6 +166,7 @@ def report(base):
         for m, effort in settings:
             scores = {}
             times = []
+            usage_paths = []
             for t in TIERS:
                 directory = base / t
                 timings = directory / f"{m}-{effort}" / "timings.json"
@@ -170,13 +174,14 @@ def report(base):
                     entries = json.loads(timings.read_text())
                     scores[t] = sweep.summarize(m, effort, len(entries), directory)
                     times.extend(entries)
+                    usage_paths.extend(timings.parent / f"{i}.usage.json" for i in range(len(entries)))
             if len(scores) == len(TIERS):
                 a, b = scores.values()
                 cached = sum(kind == "cached" for kind, _ in times)
                 splits = breakdown({t: json.loads((base/t/f"{m}-{effort}"/"report.json").read_text())
                                     for t in TIERS})
                 details.extend(dict(model=m, effort=effort, **row) for row in splits)
-                extra = summary(splits)
+                extra = summary(splits) | cost_chart.costs(usage_paths)
                 if not header:
                     writer.writerow(columns + list(extra))
                     header = True
@@ -208,6 +213,7 @@ def report(base):
                     writer.writerow([m, effort, t, room["id"], status, room["f1"],
                                      source, elapsed if source == "new" else "",
                                      sweep.deadline(t, effort) if source == "new" else "", room["f1"] == 1])
+    cost_chart.draw(base)
     tier_chart.draw(base, models, sweep.levels)
     tier_chart.draw(base, models, sweep.levels, weighted=True)
 
@@ -231,7 +237,7 @@ def main():
     if args.report:
         return report(args.report)
     settings, clients = providers.suite_plan(args, sweep.configs)
-    active = [(m, e) for m, e in settings if not args.finish_fast or sweep.levels.index(e) <= 4]
+    active = [(m, e) for m, e in settings if e in sweep.RUN_LEVELS]
     for model in dict.fromkeys(m for m, _ in active):
         provider = clients[model].provider if clients else "codex"
         print(provider, model, ", ".join(e for m, e in active if m == model))
@@ -248,7 +254,7 @@ def main():
     cases = setup(base, args.seed if args.seed is not None else secrets.randbits(48),
                   args.scenes, args.retry)
     try:
-        evaluate_suite(base, cases, args.retry, args.finish_fast, settings, clients)
+        evaluate_suite(base, cases, args.retry, args.finish_fast, active, clients)
     finally:
         report(base)
 

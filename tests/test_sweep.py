@@ -1,6 +1,6 @@
 import unittest
 
-from sweep import configs, schedule
+from sweep import configs, historical_configs, schedule
 
 
 class SweepTests(unittest.TestCase):
@@ -17,14 +17,16 @@ class SweepTests(unittest.TestCase):
             )
 
         schedule(measure)
-        self.assertEqual(seen, configs[:8] + [configs[11]])
+        self.assertEqual(seen, configs[:7] + [configs[8]])
 
-    def test_max_cap(self):
-        seen = []
-        schedule(lambda m, e: seen.append((m, e)))
-        self.assertEqual(
-            seen, [c for c in configs if c[1] not in ("ultra", "persistent")]
-        )
+    def test_budget_cap_including_legacy_settings(self):
+        expected = [(m, e) for m in ("gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra")
+                    for e in ("low", "medium", "high", "xhigh")]
+        self.assertEqual(configs, expected)
+        for fast in (True, False):
+            seen = []
+            schedule(lambda m, e: seen.append((m, e)), fast, historical_configs)
+            self.assertEqual(seen, expected)
 
     def test_full_sweep(self):
         seen = []

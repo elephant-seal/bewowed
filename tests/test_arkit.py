@@ -109,6 +109,6 @@ class ARKitTests(unittest.TestCase):
                 patch.object(subprocess, "run"), patch("builtins.print"):
             sweep.main()
             sample.assert_called_once_with(sweep.root, 7, 3)
-        self.assertEqual(len(seen), 15)
+        self.assertEqual(len(seen), 12)
         for inputs in seen.values():
             self.assertEqual(inputs, dict(enumerate(lines)))

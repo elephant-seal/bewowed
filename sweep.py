@@ -14,11 +14,14 @@ def inputs():
 
 
 levels = "low medium high xhigh max ultra persistent".split()
-configs = [
+RUN_LEVELS = ("low", "medium", "high", "xhigh")
+# Keep prior settings available to offline reports.
+historical_configs = [
     (m, e)
     for n, m in enumerate(["gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra"], 5)
     for e in levels[:n]
 ]
+configs = [(m, e) for m, e in historical_configs if e in RUN_LEVELS]
 demo = (
     """Use only the attached images in views order. No tools or file access. Inventory distinct objects across views of one synthetic room. """
     + Path("PROTOCOL.md").read_text().split("## Demo cameras")[1].split("## ARKitScenes cameras")[0]
@@ -50,7 +53,7 @@ def run(job, directory=None, instruction=None, tier=None, client=None):
             raw = client.predict(m, e, (instruction or prompt) + json.dumps(req), images,
                                  timeout, out.with_suffix(".usage.json"))
         else:
-            raw = codex_predict(m, e, req, instruction, timeout)
+            raw = codex_predict(m, e, req, instruction, timeout, out.with_suffix(".usage.json"))
     except (TimeoutError, subprocess.TimeoutExpired):
         out.write_text("timeout")
         print(m, e, i, "timeout", flush=True)
@@ -73,12 +76,15 @@ def child_environment():
     return {k: v for k, v in os.environ.items() if k not in private}
 
 
-def codex_predict(m, e, req, instruction, timeout):
+def codex_predict(m, e, req, instruction, timeout, metadata):
+    if e not in RUN_LEVELS:
+        raise ValueError(f"Codex benchmark effort disabled: {e}")
     with tempfile.TemporaryDirectory() as tmp:
         args = [
             "codex",
             "exec",
             "--ephemeral",
+            "--json",
             "--skip-git-repo-check",
             "--ignore-user-config",
             "-s",
@@ -104,6 +110,11 @@ def codex_predict(m, e, req, instruction, timeout):
         )
         if r.returncode:
             raise RuntimeError(r.stderr.decode()[-600:])
+        for line in r.stdout.splitlines():
+            event = json.loads(line)
+            if event.get("type") == "turn.completed" and event.get("usage"):
+                metadata.write_text(json.dumps(dict(provider="codex", model=m,
+                                                    effort=e, usage=event["usage"]), indent=2))
         return (Path(tmp) / "answer").read_bytes()
 
 
@@ -137,9 +148,7 @@ def summarize(m, e, count, directory=None):
 def schedule(measure, finish_fast=True, settings=None):
     solved = set()
     for model, effort in settings or configs:
-        if finish_fast and (
-            model in solved or levels.index(effort) > levels.index("max")
-        ):
+        if effort not in RUN_LEVELS or (finish_fast and model in solved):
             continue
         if measure(model, effort) == 1.0:
             solved.add(model)
@@ -153,8 +162,8 @@ def main():
         "--finish-fast",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Stop each model at perfect mean F1 or max "
-        "(default). Disable for all supported levels.",
+        help="Stop each model at perfect mean F1 or xhigh "
+        "(default). Disable to run every level through xhigh.",
     )
     global root, prompt
     parser.add_argument(

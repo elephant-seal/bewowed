@@ -64,4 +64,4 @@ def draw(base, models, levels, weighted=False):
                 for x,v in points:
                     svg.append(f'<circle cx="{x}" cy="{v}" r="4" fill="{color}" stroke="white"/>')
     text(38, 658+extra, "Effort increases left to right. Dashes indicate untested settings.", 15)
-    (base / ("weighted.svg" if weighted else "curve.svg")).write_text("".join(svg) + "</g></g></svg>")
+    (base / ("weighted.svg" if weighted else "tiers.svg")).write_text("".join(svg) + "</g></g></svg>")

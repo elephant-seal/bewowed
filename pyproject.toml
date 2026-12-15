@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bewowed"
 version = "0.1.0"
-requires-python = ">=3.9"
+requires-python = ">=3.15"
 description = "Bench for World and Object Work - Easy to Difficult"
 
 [project.optional-dependencies]

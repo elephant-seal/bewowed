@@ -1,0 +1,1 @@
+{"v":1,"id":"6fb5de3e00f5e4e8423f45ee","objects":[{"label":"bed","center":[1.5,1.7,0.35],"size":[2.0,1.6,0.7],"confidence":0.85},{"label":"cabinet","center":[3.1,0.2,0.8],"size":[0.7,0.6,1.6],"confidence":0.9}]}

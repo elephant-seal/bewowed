@@ -1,0 +1,33 @@
+{
+  "seed": 40015439053074,
+  "source": "https://docs-assets.developer.apple.com/ml-research/datasets/arkitscenes/v1/raw/",
+  "scenes": [
+    {
+      "visit": "422381",
+      "video": "42446541",
+      "timestamps": [
+        201577.034,
+        201630.446,
+        201683.84
+      ]
+    },
+    {
+      "visit": "471948",
+      "video": "47204566",
+      "timestamps": [
+        4086.647,
+        4108.038,
+        4129.346
+      ]
+    },
+    {
+      "visit": "460419",
+      "video": "44358448",
+      "timestamps": [
+        42959.089,
+        42975.898,
+        42992.691
+      ]
+    }
+  ]
+}

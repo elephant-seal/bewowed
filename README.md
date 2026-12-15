@@ -3,10 +3,26 @@
 **Bench for World and Object Work - Easy to Difficult**
 
 How many distinct objects can a model recognize and locate in a room? BeWOWed
-starts with a small synthetic inventory test. It runs locally on Python 3.9+
+starts with a small synthetic inventory test. It runs locally on Python 3.15+
 with the standard library. No account, model weights or GPU are required.
 
+## Cost vs. score
+
+[![Cost vs. weighted F1 for 18 Codex settings. Astra Max and Ultra tied at 59.96%, with Ultra costing less.](results/suite/e22aa2b2c4/curve.svg)](results/suite/e22aa2b2c4/curve.svg)
+
+Each point covers the same 12 synthetic rooms and three ARKitScenes visits.
+Higher scores are better. Costs are API-equivalent estimates based on Codex
+token usage. This run included Max, Ultra and Persistent before the suite
+was capped at xhigh.
+
+[Scores and costs](results/suite/e22aa2b2c4/scores.csv) ·
+[Tier breakdown](results/suite/e22aa2b2c4/tiers.svg) ·
+[Per-room results](results/suite/e22aa2b2c4/cases.csv)
+
 ## Run from the checkout
+
+CI and local version managers use Python 3.15 via `.python-version`.
+If your system Python is older, run `uv venv` and `source .venv/bin/activate` first.
 
 Use fresh output paths. The runner refuses to replace an existing run.
 
@@ -131,6 +147,32 @@ Run `python3 suite.py` for a shared sample of three validation visits and the
 12 synthetic rooms. This sends images to all configured providers and consumes usage. See the ARKitScenes section below for terms.
 Use `--scenes N`, `--seed N` and `--no-finish-fast` to adjust the sweep.
 
+Open the printed `curve.svg` for **cost vs. difficulty-weighted F1**. Each
+numbered point is one model and reasoning level across both tiers. Lines
+connect settings by increasing cost. Codex runs stop at xhigh, including retries. To run all four permitted levels, use
+
+```sh
+python3 suite.py --provider codex --no-finish-fast
+```
+
+Cost is for one pass through all rooms at that setting. Codex estimates use
+[standard API prices](https://developers.openai.com/api/docs/pricing) as of
+2026-12-14, including cached input. These comparisons include CLI context and
+do not represent subscription charges. Prices per million tokens in USD are
+frozen in [cost_chart.py](bewowed/cost_chart.py).
+
+| Model | Input | Output | Cached input |
+|---|---:|---:|---:|
+| gpt-6-luna | 0.10 | 0.50 | 0.01 |
+| gpt-6.2-sol | 2 | 10 | 0.10 |
+| gpt-6.3-astra | 8 | 40 | 0.40 |
+
+Direct APIs use the estimates from `--rates`. Without pricing, the x-axis
+shows total tokens. A dash marks missing data. Incomplete totals stay off
+the plot. Retries include original usage for reused predictions when
+available. The `usage_rooms`, `tokens` and `estimated_usd` columns in
+`scores.csv` expose coverage and totals.
+
 The suite reports three complementary measures for each model and effort.
 
 - **Difficulty-weighted F1** gives synthetic rooms one third of the score and
@@ -167,14 +209,13 @@ These per-room ceilings include model startup and network time. They apply to
 both suite.py and sweep.py. The standalone offline adapter still uses 60 seconds.
 
 Results go into a fresh results/suite directory per run. scores.csv and
-curve.svg compare the tiers and aggregate. cases.csv shows individual F1,
+tiers.svg compare the tiers and aggregate. cases.csv shows individual F1,
 status, cache use and new call durations. Use `python3 suite.py --report RUN`
 to rebuild summaries offline. Use `python3 suite.py --retry RUN` to fetch
 the same frames and rerun only failed or missing cases. Suite retries check
 the prompt and input hashes. Older ARKitScenes pilot runs have no hashes, so
 these use manifest and gold comparisons and assume unchanged image bytes
-and prompt. For Codex only, the fixed synthetic tier reuses valid numbered outputs
-from results when present. Cached cases have no new elapsed time. Retries
+and prompt. New suite runs use fresh predictions for both tiers. Cached cases have no new elapsed time. Retries
 measure recovery after failures and are not independent fresh samples.
 
 ## Compare reasoning levels with Codex
@@ -191,12 +232,12 @@ python3 curves.py
 ```
 
 Finish fast is on by default. Each model starts at low and advances through
-medium, high, xhigh and max. The runner finishes all rooms at one level before
+medium, high and xhigh. The runner finishes all rooms at one level before
 starting the next. It stops that model at the first perfect mean F1 or after
-max. Missing answers score zero. Perfect F1 allows imperfect box overlap.
+xhigh. Missing answers score zero. Perfect F1 allows imperfect box overlap.
 
-Use `python3 sweep.py --provider codex --no-finish-fast` to fill every supported level,
-including ultra and persistent where available. Run `python3 curves.py`
+Use `python3 sweep.py --provider codex --no-finish-fast` to fill all four levels.
+Max, ultra and persistent remain available only in historical reports. Run `python3 curves.py`
 to chart all completed settings in results, including earlier cached runs.
 Skipped levels have no score.
 
@@ -223,7 +264,7 @@ Use `--scenes 1` through `--scenes 10` to change the sample size.
 Use `--seed 240141536813641` to repeat the pilot selection against the same
 upstream data. Each invocation creates a fresh results/arkit subdirectory.
 Finish fast applies independently to each model. Three scenes cost at most
-45 model calls by default, or 54 with `--no-finish-fast`.
+36 Codex calls, even with `--no-finish-fast`.
 
 Every model and effort sees the same three calibrated low-resolution RGB
 frames per visit. They come from the middle of each third of the synchronized
